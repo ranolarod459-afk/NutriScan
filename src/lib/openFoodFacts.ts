@@ -1,4 +1,5 @@
 import type { NutrientKey, Nutrients, OpenFoodFactsProduct } from "../types";
+import { reserveVerificationAttempt, VerificationLimitReachedError } from "./verificationLimit";
 
 const fields = [
   "code", "product_name", "brands", "serving_size",
@@ -7,9 +8,14 @@ const fields = [
 
 export async function searchOpenFoodFacts(name: string, barcode = ""): Promise<OpenFoodFactsProduct[]> {
   if (!navigator.onLine) throw new Error("Verification needs an internet connection.");
-  const url = barcode.trim()
-    ? `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(barcode.trim())}.json?fields=${fields}`
-    : `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(name.trim())}&search_simple=1&action=process&json=1&page_size=5&fields=${fields}`;
+  const normalizedBarcode = barcode.trim();
+  const normalizedName = name.trim();
+  if (!normalizedBarcode && !normalizedName) throw new Error("Enter a product name or barcode to search Open Food Facts.");
+  const reservation = reserveVerificationAttempt();
+  if (!reservation.allowed) throw new VerificationLimitReachedError(reservation.status.retryAfterMs);
+  const url = normalizedBarcode
+    ? `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(normalizedBarcode)}.json?fields=${fields}`
+    : `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(normalizedName)}&search_simple=1&action=process&json=1&page_size=5&fields=${fields}`;
   const response = await fetch(url, { headers: { Accept: "application/json" } });
   if (!response.ok) throw new Error(`Open Food Facts request failed (${response.status}).`);
   const data = await response.json() as {

@@ -28,7 +28,7 @@ After deployment, use the browser's install prompt where supported. On iOS, open
 
 - PP-OCRv5 mobile detection and recognition run in the browser. Images are not uploaded. OCR suggestions always open in an editable review step.
 - The service worker caches the application shell, built assets, and PaddleOCR model requests after first use. Calculations continue offline; Open Food Facts verification requires connectivity.
-- Product mode searches Open Food Facts by product name or barcode. Results are a reference comparison, not a pass/fail assessment.
+- Product mode searches Open Food Facts by product name or barcode. Results are a reference comparison, not a pass/fail assessment. Verification attempts are limited to 10 per rolling minute per browser profile and are shared across its tabs; separate devices sharing a public IP are not coordinated.
 - The top menu contains About and Download pages. The download page uses the browser install prompt when available and provides device-specific manual install steps.
 - Calculation scopes are independent functions in `src/lib/computations.ts`; each returns values and the steps used to derive them.
 - The responsive UI follows the supplied NutriScan Stitch design tokens and screen references.

@@ -15,6 +15,10 @@ import { extractNutrition } from "./lib/ocr";
 import {
   compareNutrients, nutrientsFromOpenFoodFacts, searchOpenFoodFacts,
 } from "./lib/openFoodFacts";
+import {
+  getVerificationLimitStatus, VerificationLimitReachedError, VERIFICATION_LIMIT,
+  type VerificationLimitStatus,
+} from "./lib/verificationLimit";
 import type { AminoAcidKey, InputMode, NutrientKey, NutritionInput, OpenFoodFactsProduct, ServingUnit } from "./types";
 
 type Step = "home" | "input" | "capture" | "review" | "scopes" | "verify" | "results" | "about" | "download";
@@ -90,6 +94,11 @@ function App() {
   const [inputError, setInputError] = useState("");
   const [verificationMessage, setVerificationMessage] = useState("");
   const [verificationError, setVerificationError] = useState("");
+  const [verificationLimit, setVerificationLimit] = useState<VerificationLimitStatus>({
+    remaining: VERIFICATION_LIMIT,
+    retryAfterMs: 0,
+  });
+  const [verificationLimitError, setVerificationLimitError] = useState("");
   const [matches, setMatches] = useState<OpenFoodFactsProduct[]>([]);
   const [matchedProduct, setMatchedProduct] = useState<OpenFoodFactsProduct | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -97,6 +106,17 @@ function App() {
   const [isInstalled, setIsInstalled] = useState(false);
   const [installMessage, setInstallMessage] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
+
+  function refreshVerificationLimit() {
+    try {
+      setVerificationLimit(getVerificationLimitStatus());
+      setVerificationLimitError("");
+    } catch (error) {
+      setVerificationLimitError(error instanceof Error
+        ? error.message
+        : "Browser storage is unavailable, so verification limits cannot be enforced.");
+    }
+  }
 
   useEffect(() => {
     const handleOnline = () => setOnline(true);
@@ -106,6 +126,16 @@ function App() {
     return () => {
       window.removeEventListener("online", handleOnline);
       window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
+
+  useEffect(() => {
+    refreshVerificationLimit();
+    const interval = window.setInterval(refreshVerificationLimit, 1000);
+    window.addEventListener("storage", refreshVerificationLimit);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("storage", refreshVerificationLimit);
     };
   }, []);
 
@@ -245,9 +275,12 @@ function App() {
       setMatchedProduct(products[0]);
       setVerificationMessage(products.length > 1 ? `${products.length} possible matches. Choose the closest product.` : "Reference data found.");
     } catch (error) {
-      setVerificationError(error instanceof Error ? error.message : "Could not reach Open Food Facts. Try again when online.");
+      if (!(error instanceof VerificationLimitReachedError)) {
+        setVerificationError(error instanceof Error ? error.message : "Could not reach Open Food Facts. Try again when online.");
+      }
     } finally {
       setBusy(false);
+      refreshVerificationLimit();
     }
   }
 
@@ -433,6 +466,8 @@ function App() {
                   matchedProduct={matchedProduct}
                   message={verificationMessage}
                   error={verificationError}
+                  limitStatus={verificationLimit}
+                  limitError={verificationLimitError}
                   onSelect={setMatchedProduct}
                   onVerify={() => void verifyProduct()}
                 />
@@ -985,6 +1020,8 @@ function VerifyScreen({
   matchedProduct,
   message,
   error,
+  limitStatus,
+  limitError,
   onSelect,
   onVerify,
 }: {
@@ -995,6 +1032,8 @@ function VerifyScreen({
   matchedProduct: OpenFoodFactsProduct | null;
   message: string;
   error: string;
+  limitStatus: VerificationLimitStatus;
+  limitError: string;
   onSelect: (product: OpenFoodFactsProduct | null) => void;
   onVerify: () => void;
 }) {
@@ -1013,7 +1052,20 @@ function VerifyScreen({
         {!online && <div className="inline-alert warning"><WifiOff size={16} /> Verification needs internet. It will work again when connectivity returns.</div>}
         {error && <div className="inline-alert warning" role="alert">{error}</div>}
         {message && <div className="inline-alert success" role="status">{message}</div>}
-        <button className="button button-soft lookup-button" disabled={!online || busy} onClick={onVerify}>
+        {limitError
+          ? <div className="inline-alert warning" role="alert">{limitError}</div>
+          : limitStatus.remaining === 0
+            ? <div className="inline-alert warning" role="status">
+              Verification limit reached. Try again in {Math.max(1, Math.ceil(limitStatus.retryAfterMs / 1000))} seconds.
+            </div>
+            : <p className="muted lookup-note">
+              {limitStatus.remaining} of {VERIFICATION_LIMIT} verification requests remain in this 60-second window for this browser.
+            </p>}
+        <button
+          className="button button-soft lookup-button"
+          disabled={!online || busy || Boolean(limitError) || limitStatus.remaining === 0}
+          onClick={onVerify}
+        >
           {busy ? <><span className="spinner dark-spinner" /> Searching…</> : <><ShieldCheck size={17} /> Verify against Open Food Facts</>}
         </button>
       </section>
