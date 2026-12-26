@@ -895,9 +895,8 @@ function CaptureScreen({
         ref={fileInput}
         type="file"
         accept="image/*"
-        capture="environment"
         className="visually-hidden"
-        aria-label="Take or choose a nutrition label photo"
+        aria-label="Choose a nutrition label photo"
         onChange={(event) => onFile(event.target.files?.[0])}
       />
       {cameraError && <p className="inline-alert warning" role="alert">{cameraError}</p>}
