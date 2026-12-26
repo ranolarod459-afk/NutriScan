@@ -654,7 +654,7 @@ function AboutScreen({ onBack }: { onBack: () => void }) {
       <section className="card about-author">
         <div className="author-mark"><Github size={22} /></div>
         <div className="author-copy"><span>MADE BY</span><strong>rodran</strong></div>
-        <a className="button button-secondary" href="https://github.com/rodran" target="_blank" rel="noreferrer">
+        <a className="button button-secondary" href="https://github.com/ranolarod459-afk" target="_blank" rel="noreferrer">
           GitHub profile <ExternalLink size={15} />
         </a>
       </section>
